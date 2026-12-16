@@ -1169,7 +1169,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
   async function unlock(pw, remember) {
     const d = await decrypt(pw);
     S.asset = d.asset || null; SITEPW = pw;
-    S.trades = d.trades || []; S.listings = d.listings || []; S.targets = (d.targets || []).sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || "")); S.meta = d.meta;
+    S.trades = d.trades || []; S.listings = d.listings || []; S.targets = (d.targets || []).map(t => ({ ...t, name: String(t.name || "").replace("파크파비오", "파크하비오") })).sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || "")); S.meta = d.meta;
     try { (remember ? localStorage : sessionStorage).setItem("pw", pw); } catch {}
     $("#gate").hidden = true; $("#app").hidden = false;
     renderDebts(defDebts());
