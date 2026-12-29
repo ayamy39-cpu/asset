@@ -608,7 +608,9 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
         $("#hLoanSub").textContent = `대출 ${won(M.amount / 10000).replace(/억 ([\d,]+)$/, "억 $1만")} 중 ${(paid / M.amount * 100).toFixed(1)}% 상환` + (last ? ` · 실거래가 대비 ${(rem / 10000 / last.price * 100).toFixed(0)}%` : "") + (M.lastYm ? ` · ${(+M.lastYm.slice(2, 4))}년 ${+M.lastYm.slice(5, 7)}월 납입까지` : "");
       } else box.hidden = true; }
     if (t33.length > 1) { const d = last.price - t33[0].price; $("#kYtd").innerHTML = `<span class="${d >= 0 ? "up" : "down"}">${esc(sgn(d))}</span>`; $("#kYtdSub").textContent = `${won(t33[0].price)} → ${won(last.price)} (${(d / t33[0].price * 100).toFixed(1)}%)`; }
-    { const e = homeEstimate(); $("#kEst").textContent = e ? won(e.mid) : "–"; $("#kEstSub").textContent = e ? `${HOME_ADJ.label} · ${won(e.low)} ~ ${won(e.high)}` : ""; }
+    { const e = homeEstimate(), M = S.asset && S.asset.mortgage, rem = M && M.amount ? Math.round((M.amount - (M.months || []).reduce((t, m) => t + (m.principal || 0), 0) - (M.prepaid || 0)) / 10000) : 0;
+      $("#kEst").textContent = e ? won(e.mid) : "–";
+      $("#kEstSub").innerHTML = e ? `${HOME_ADJ.label} · ${esc(won(e.low))} ~ ${esc(won(e.high))}<br>매도 중개수수료 −${esc(won(fee(e.mid) * 1.1))}${rem ? ` · 대출 상환 −${esc(won(rem))}` : ""}<br><b>손에 쥐는 금액 ${esc(won(e.mid - fee(e.mid) * 1.1 - rem))}</b> (양도세 별도)` : ""; }
     const l = latest(homeLists().filter(x => x.avg));
     $("#kAsk").textContent = l ? won(l.avg) : "–";
     $("#kAskSub").textContent = l ? `${l.pyCount ?? "–"}건 · ${fd(l.date)}${last ? " · 실거래보다 " + sgn(l.avg - last.price) : ""}` : "기록 대기";
@@ -660,11 +662,13 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     if (!gs.length) { $("#gapRows").innerHTML = `<div class="empty">관심 단지 가격이 들어오면 자동으로 계산돼요.</div>`; return; }
     const mx = Math.max(...gs.map(g => Math.abs(g.gap)), 1);
     const M = S.asset && S.asset.mortgage, rem = M && M.amount ? Math.round((M.amount - (M.months || []).reduce((t, m) => t + (m.principal || 0), 0) - (M.prepaid || 0)) / 10000) : null;
+    const hv = homeValue().v, sellFee = fee(hv) * 1.1;
+    gs.forEach(g => { g.tax = acq(g.v); g.bfee = fee(g.v) * 1.1; g.etc = 300; g.cost = g.tax + g.bfee + sellFee + g.etc; g.add = g.gap + g.cost; });
     $("#gapRows").innerHTML = gs.sort((a, b) => b.gap - a.gap).map(g => `<div class="grow"><div><div class="n">${esc(g.name)} ${esc(g.py)}</div><div class="h num">${won(g.v)} · ${esc(g.how)}</div></div>
       <div class="bar"><span style="width:${(Math.abs(g.gap) / mx * 100).toFixed(1)}%;${g.gap < 0 ? "background:var(--down)" : ""}"></span></div><div class="amt num ${g.gap >= 0 ? "up" : "down"}">${sgn(g.gap)}</div>
-      ${rem != null ? `<div class="need"><span>필요 대출</span><b class="num">${won(Math.max(0, rem + g.gap))}</b><span class="nf num">잔여 대출 ${won(rem)} ${g.gap >= 0 ? "+" : "−"} 차이 ${won(Math.abs(g.gap))} · 지금보다 ${g.gap >= 0 ? "추가 " + won(g.gap) : won(-g.gap) + " 줄어듦"}</span></div>` : ""}</div>`).join("");
+      ${rem != null ? `<div class="need"><span>필요 대출</span><b class="num">${won(Math.max(0, rem + g.add))}</b><span class="nf num">지금보다 ${g.add >= 0 ? "추가 " + won(g.add) : won(-g.add) + " 줄어듦"} · 잔여 대출 ${won(rem)} ${g.gap >= 0 ? "+" : "−"} 차이 ${won(Math.abs(g.gap))} + 비용 ${won(g.cost)}<br>비용 = 취득세 ${won(g.tax)} · 중개수수료(매수 ${won(g.bfee)} · 매도 ${won(sellFee)}) · 이사·등기 300만</span></div>` : ""}</div>`).join("");
     $("#needNote").hidden = rem == null;
-    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이 (위에서 고른 기준). "지금보다 추가"는 현재 대출에서 더 늘어나는 금액이에요. 우리집 예상가는 1층·올수리를 반영해 기준 시세(33평 최근 실거래와 호가 평균의 평균)의 94%로 잡았어요(범위 92~96%). 취득세·중개수수료·이사비와 보유 현금은 빼고 계산한 단순 합이에요. 정확한 한도·월 상환액은 아래 자금 조달 계산에서 확인하세요.`;
+    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이(위에서 고른 기준) + 거래 비용. 거래 비용은 새 집 취득세(1주택, 지방교육세 포함), 사고팔 때 중개수수료(법정 상한 요율 + 부가세 10%), 이사·등기 300만원이에요. "지금보다 추가"는 현재 대출에서 더 늘어나는 금액이에요. 우리집 예상가는 1층·올수리를 반영해 기준 시세(33평 최근 실거래와 호가 평균의 평균)의 94%로 잡았어요(범위 92~96%). 양도세와 보유 현금은 빼고 계산했어요. 정확한 한도·월 상환액은 아래 자금 조달 계산에서 확인하세요.`;
   }
 
   // ---- finance ----
