@@ -578,6 +578,17 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     const base = parts.reduce((a, b) => a + b, 0) / parts.length, r = v => Math.round(base * v / 100) * 100;
     return { base: Math.round(base), low: r(HOME_ADJ.low), mid: r(HOME_ADJ.mid), high: r(HOME_ADJ.high), t, l };
   }
+  // 양도세 추정: 1세대 1주택 고가주택(12억 초과분 과세) · 취득 정보는 암호화 데이터(meta.homeBuy) · 보유=거주 가정 · 지방소득세 포함
+  const homeBuy = () => S.meta && S.meta.homeBuy;
+  function holdYears(at) { const HOME_BUY = homeBuy(); if (!HOME_BUY) return 0; const [y, m] = HOME_BUY.ym.split("-").map(Number), d = at || new Date(); return Math.floor(((d.getFullYear() - y) * 12 + (d.getMonth() + 1 - m)) / 12); }
+  function capGains(sale, yrs) {
+    const HOME_BUY = homeBuy(); if (!HOME_BUY) return { tax: 0, yrs: 0, ded: 0, none: true };
+    yrs = yrs == null ? holdYears() : yrs; if (yrs < 2 || sale <= 120000) return { tax: 0, yrs, ded: 0 };
+    const exp = acq(HOME_BUY.price) + fee(HOME_BUY.price) * 1.1 + fee(sale) * 1.1, gain = Math.max(0, sale - HOME_BUY.price - exp), tg = gain * (sale - 120000) / sale;
+    const ded = yrs >= 3 ? Math.min(yrs, 10) * .08 : 0, base = Math.max(0, tg * (1 - ded) - 250);
+    const B = [[1400, .06, 0], [5000, .15, 126], [8800, .24, 576], [15000, .35, 1544], [30000, .38, 1994], [50000, .40, 2594], [100000, .42, 3594], [1e12, .45, 6594]];
+    const [, r, dd] = B.find(b => base <= b[0]); return { tax: Math.max(0, base * r - dd) * 1.1, yrs, ded };
+  }
   function homeValue() {
     if (S.basis === "est") { const e = homeEstimate(); if (e) return { v: e.mid, how: `우리집 예상 매도가 ${won(e.mid)} (${HOME_ADJ.label} · 범위 ${won(e.low)} ~ ${won(e.high)})` }; }
     if (S.basis === "list") { const l = latest(homeLists().filter(l => l.avg)); if (l) return { v: l.avg, how: `33평 호가 평균 ${won(l.avg)} (${fd(l.date)})` }; }
@@ -610,7 +621,8 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     if (t33.length > 1) { const d = last.price - t33[0].price; $("#kYtd").innerHTML = `<span class="${d >= 0 ? "up" : "down"}">${esc(sgn(d))}</span>`; $("#kYtdSub").textContent = `${won(t33[0].price)} → ${won(last.price)} (${(d / t33[0].price * 100).toFixed(1)}%)`; }
     { const e = homeEstimate(), M = S.asset && S.asset.mortgage, rem = M && M.amount ? Math.round((M.amount - (M.months || []).reduce((t, m) => t + (m.principal || 0), 0) - (M.prepaid || 0)) / 10000) : 0;
       $("#kEst").textContent = e ? won(e.mid) : "–";
-      $("#kEstSub").innerHTML = e ? `${HOME_ADJ.label} · ${esc(won(e.low))} ~ ${esc(won(e.high))}<br>매도 중개수수료 −${esc(won(fee(e.mid) * 1.1))}${rem ? ` · 대출 상환 −${esc(won(rem))}` : ""}<br><b>손에 쥐는 금액 ${esc(won(e.mid - fee(e.mid) * 1.1 - rem))}</b> (양도세 별도)` : ""; }
+      const cg = e ? capGains(e.mid) : null, cg3 = e ? capGains(e.mid, 3) : null;
+      $("#kEstSub").innerHTML = e ? `${HOME_ADJ.label} · ${esc(won(e.low))} ~ ${esc(won(e.high))}<br>매도 중개수수료 −${esc(won(fee(e.mid) * 1.1))} · 양도세(추정) −${esc(won(cg.tax))}${rem ? ` · 대출 상환 −${esc(won(rem))}` : ""}<br><b>손에 쥐는 금액 ${esc(won(e.mid - fee(e.mid) * 1.1 - cg.tax - rem))}</b>${!cg.none && cg.yrs < 3 ? `<br>27년 8월(보유 3년) 이후 팔면 양도세 약 ${esc(won(cg3.tax))}` : ""}` : ""; }
     const l = latest(homeLists().filter(x => x.avg));
     $("#kAsk").textContent = l ? won(l.avg) : "–";
     $("#kAskSub").textContent = l ? `${l.pyCount ?? "–"}건 · ${fd(l.date)}${last ? " · 실거래보다 " + sgn(l.avg - last.price) : ""}` : "기록 대기";
@@ -662,13 +674,13 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     if (!gs.length) { $("#gapRows").innerHTML = `<div class="empty">관심 단지 가격이 들어오면 자동으로 계산돼요.</div>`; return; }
     const mx = Math.max(...gs.map(g => Math.abs(g.gap)), 1);
     const M = S.asset && S.asset.mortgage, rem = M && M.amount ? Math.round((M.amount - (M.months || []).reduce((t, m) => t + (m.principal || 0), 0) - (M.prepaid || 0)) / 10000) : null;
-    const hv = homeValue().v, sellFee = fee(hv) * 1.1;
-    gs.forEach(g => { g.tax = acq(g.v); g.bfee = fee(g.v) * 1.1; g.etc = 300; g.cost = g.tax + g.bfee + sellFee + g.etc; g.add = g.gap + g.cost; });
+    const hv = homeValue().v, sellFee = fee(hv) * 1.1, cgt = capGains(hv).tax;
+    gs.forEach(g => { g.tax = acq(g.v); g.bfee = fee(g.v) * 1.1; g.etc = 300; g.cost = g.tax + g.bfee + sellFee + cgt + g.etc; g.add = g.gap + g.cost; });
     $("#gapRows").innerHTML = gs.sort((a, b) => b.gap - a.gap).map(g => `<div class="grow"><div><div class="n">${esc(g.name)} ${esc(g.py)}</div><div class="h num">${won(g.v)} · ${esc(g.how)}</div></div>
       <div class="bar"><span style="width:${(Math.abs(g.gap) / mx * 100).toFixed(1)}%;${g.gap < 0 ? "background:var(--down)" : ""}"></span></div><div class="amt num ${g.gap >= 0 ? "up" : "down"}">${sgn(g.gap)}</div>
-      ${rem != null ? `<div class="need"><span>필요 대출</span><b class="num">${won(Math.max(0, rem + g.add))}</b><span class="nf num">지금보다 ${g.add >= 0 ? "추가 " + won(g.add) : won(-g.add) + " 줄어듦"} · 잔여 대출 ${won(rem)} ${g.gap >= 0 ? "+" : "−"} 차이 ${won(Math.abs(g.gap))} + 비용 ${won(g.cost)}<br>비용 = 취득세 ${won(g.tax)} · 중개수수료(매수 ${won(g.bfee)} · 매도 ${won(sellFee)}) · 이사·등기 300만</span></div>` : ""}</div>`).join("");
+      ${rem != null ? `<div class="need"><span>필요 대출</span><b class="num">${won(Math.max(0, rem + g.add))}</b><span class="nf num">지금보다 ${g.add >= 0 ? "추가 " + won(g.add) : won(-g.add) + " 줄어듦"} · 잔여 대출 ${won(rem)} ${g.gap >= 0 ? "+" : "−"} 차이 ${won(Math.abs(g.gap))} + 비용 ${won(g.cost)}<br>비용 = 취득세 ${won(g.tax)} · 중개수수료(매수 ${won(g.bfee)} · 매도 ${won(sellFee)}) · 양도세(추정) ${won(cgt)} · 이사·등기 300만</span></div>` : ""}</div>`).join("");
     $("#needNote").hidden = rem == null;
-    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이(위에서 고른 기준) + 거래 비용. 거래 비용은 새 집 취득세(1주택, 지방교육세 포함), 사고팔 때 중개수수료(법정 상한 요율 + 부가세 10%), 이사·등기 300만원이에요. "지금보다 추가"는 현재 대출에서 더 늘어나는 금액이에요. 우리집 예상가는 1층·올수리를 반영해 기준 시세(33평 최근 실거래와 호가 평균의 평균)의 94%로 잡았어요(범위 92~96%). 양도세와 보유 현금은 빼고 계산했어요. 정확한 한도·월 상환액은 아래 자금 조달 계산에서 확인하세요.`;
+    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이(위에서 고른 기준) + 거래 비용. 거래 비용은 새 집 취득세(1주택, 지방교육세 포함), 사고팔 때 중개수수료(법정 상한 요율 + 부가세 10%), 우리집 양도세 추정치(1주택 고가주택 12억 초과분 과세 · 보유 3년부터 장기보유특별공제 · 지방소득세 포함 · 수리비 등 필요경비는 빼지 않음), 이사·등기 300만원이에요. "지금보다 추가"는 현재 대출에서 더 늘어나는 금액이에요. 우리집 예상가는 1층·올수리를 반영해 기준 시세(33평 최근 실거래와 호가 평균의 평균)의 94%로 잡았어요(범위 92~96%). 보유 현금은 빼고 계산했어요. 정확한 한도·월 상환액은 아래 자금 조달 계산에서 확인하세요.`;
   }
 
   // ---- finance ----
