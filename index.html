@@ -372,7 +372,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
   <div class="tabpane" id="pane-home" role="tabpanel" aria-labelledby="t-home" hidden>
   <div class="brand" style="padding-top:22px;font-size:14px;color:var(--sub);font-weight:500">무지개마을 3단지 건영 · 33평 · 성남시 분당구 미금로 63</div>
   <nav class="tabs" aria-label="섹션">
-    <a href="#trades">실거래</a><a href="#listings">매물</a><a href="#targets">관심 단지</a><a href="#gap">금액 차이</a><a href="#finance">자금 계산</a>
+    <a href="#trades">실거래</a><a href="#listings">매물</a><a href="#targets">관심 단지</a><a href="#gap">금액 차이</a>
   </nav>
 
   <div class="hero">
@@ -439,7 +439,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     <p class="note" id="needNote" hidden></p>
   </section>
 
-  <section id="finance">
+  <section id="finance" hidden>
     <div class="sh"><h2>자금 조달 계산</h2><span class="src">입력값은 이 기기에만 저장돼요</span></div>
     <div class="fin">
       <div>
@@ -680,7 +680,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
       <div class="bar"><span style="width:${(Math.abs(g.gap) / mx * 100).toFixed(1)}%;${g.gap < 0 ? "background:var(--down)" : ""}"></span></div><div class="amt num ${g.gap >= 0 ? "up" : "down"}">${sgn(g.gap)}</div>
       ${rem != null ? `<div class="need"><span>필요 대출</span><b class="num">${won(Math.max(0, rem + g.add))}</b><span class="nf num">지금보다 ${g.add >= 0 ? "추가 " + won(g.add) : won(-g.add) + " 줄어듦"} · 잔여 대출 ${won(rem)} ${g.gap >= 0 ? "+" : "−"} 차이 ${won(Math.abs(g.gap))} + 비용 ${won(g.cost)}<br>비용 = 취득세 ${won(g.tax)} · 중개수수료(매수 ${won(g.bfee)} · 매도 ${won(sellFee)}) · 양도세(추정) ${won(cgt)} · 이사·등기 300만</span></div>` : ""}</div>`).join("");
     $("#needNote").hidden = rem == null;
-    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이(위에서 고른 기준) + 거래 비용. 거래 비용은 새 집 취득세(1주택, 지방교육세 포함), 사고팔 때 중개수수료(법정 상한 요율 + 부가세 10%), 우리집 양도세 추정치(1주택 고가주택 12억 초과분 과세 · 보유 3년부터 장기보유특별공제 · 지방소득세 포함 · 수리비 등 필요경비는 빼지 않음), 이사·등기 300만원이에요. "지금보다 추가"는 현재 대출에서 더 늘어나는 금액이에요. 우리집 예상가는 1층·올수리를 반영해 기준 시세(33평 최근 실거래와 호가 평균의 평균)의 94%로 잡았어요(범위 92~96%). 보유 현금은 빼고 계산했어요. 정확한 한도·월 상환액은 아래 자금 조달 계산에서 확인하세요.`;
+    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이(위에서 고른 기준) + 거래 비용. 거래 비용은 새 집 취득세(1주택, 지방교육세 포함), 사고팔 때 중개수수료(법정 상한 요율 + 부가세 10%), 우리집 양도세 추정치(1주택 고가주택 12억 초과분 과세 · 보유 3년부터 장기보유특별공제 · 지방소득세 포함 · 수리비 등 필요경비는 빼지 않음), 이사·등기 300만원이에요. "지금보다 추가"는 현재 대출에서 더 늘어나는 금액이에요. 우리집 예상가는 1층·올수리를 반영해 기준 시세(33평 최근 실거래와 호가 평균의 평균)의 94%로 잡았어요(범위 92~96%). 보유 현금은 빼고 계산했어요.`;
   }
 
   // ---- finance ----
