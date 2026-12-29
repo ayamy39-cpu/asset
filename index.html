@@ -60,7 +60,7 @@ nav.tabs a:hover{color:var(--ink)}
 .hero .big{font-size:clamp(38px,8vw,60px);font-weight:700;letter-spacing:-.035em;line-height:1.05;margin-top:6px}
 .hero .big small{font-size:.42em;font-weight:600;color:var(--sub);letter-spacing:-.01em;margin-left:8px}
 .hero .meta{color:var(--sub);font-size:14px;margin-top:8px}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid var(--line)}
 .stat{padding:16px 20px 0 0;display:grid;gap:2px;min-width:0}
 .stat+.stat{padding-left:20px;border-left:1px solid var(--line)}
 .stat .k{color:var(--sub);font-size:13px}
@@ -313,6 +313,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
 .tag-ok,.tag-ng,.tag-yr{font-style:normal;font-size:11px;font-weight:700;border-radius:999px;padding:2px 7px;margin-left:6px;vertical-align:1px;white-space:nowrap}
 .tag-ok{color:#1d7a46;background:#e3f4ea}.tag-ng{color:#b5321f;background:#fbe7e3}.tag-yr{color:var(--sub);background:var(--tint);margin:0 6px 0 0}
 .benbtn{font:inherit;font-size:11px;font-weight:700;color:var(--accent-ink);background:var(--tint);border:1px solid var(--line);border-radius:999px;padding:2px 8px;margin-left:6px;cursor:pointer;vertical-align:1px;white-space:nowrap}
+#gap .sh{flex-wrap:wrap;gap:8px}#gap .seg{max-width:100%;overflow-x:auto}
 .benrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;font-size:12.5px;color:var(--sub)}.benrow .benbtn{margin-left:0;font-size:12px;padding:4px 10px}
 .benbtn:hover{border-color:var(--accent)}
 .ben-sec{margin:14px 0 0}.ben-sec h3{font-size:13px;margin:0 0 6px;color:var(--sub)}
@@ -389,6 +390,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     </div>
     <div class="stats">
       <div class="stat"><span class="k">올해 상승폭</span><span class="v num" id="kYtd">–</span><span class="s" id="kYtdSub">&nbsp;</span></div>
+      <div class="stat"><span class="k">우리집 예상 매도가</span><span class="v num" id="kEst">–</span><span class="s" id="kEstSub">&nbsp;</span></div>
       <div class="stat"><span class="k">33평 호가 평균</span><span class="v num" id="kAsk">–</span><span class="s" id="kAskSub">&nbsp;</span></div>
       <div class="stat"><span class="k">관심 단지와 차이</span><span class="v num" id="kGap">–</span><span class="s" id="kGapSub">&nbsp;</span></div>
     </div>
@@ -430,7 +432,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
 
   <section id="gap">
     <div class="sh"><h2>우리집과 금액 차이</h2>
-      <div class="seg" role="group" aria-label="기준"><button type="button" data-basis="list" aria-pressed="true">호가 평균</button><button type="button" data-basis="min" aria-pressed="false">매물 최저가</button><button type="button" data-basis="trade" aria-pressed="false">최근 실거래</button></div>
+      <div class="seg" role="group" aria-label="기준"><button type="button" data-basis="est" aria-pressed="true">예상가</button><button type="button" data-basis="list" aria-pressed="false">호가 평균</button><button type="button" data-basis="min" aria-pressed="false">최저가</button><button type="button" data-basis="trade" aria-pressed="false">실거래</button></div>
     </div>
     <div class="gaps" id="gapRows"></div>
     <p class="note">우리집 기준: <span class="num" id="homeBasis">–</span></p>
@@ -532,7 +534,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
   const sgn = m => m == null ? "–" : (m > 0 ? "+" : m < 0 ? "-" : "") + won(Math.abs(m));
   const fd = d => d ? d.slice(2).replace(/-/g, ".") : "–";
   const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
-  const S = { trades: [], listings: [], targets: [], meta: null, tp: "33", basis: "list", fin: null };
+  const S = { trades: [], listings: [], targets: [], meta: null, tp: "33", basis: "est", fin: null };
 
   // ---- chart ----
   function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
@@ -568,7 +570,16 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
   const is33 = t => /33/.test(t.pyeong || "") || Math.abs((t.area || 0) - 84.97) < .05;
   const homeTrades = () => S.trades.filter(t => home(t.complex));
   const homeLists = () => S.listings.filter(l => home(l.complex));
+  // 우리집 예상 매도가: 1층 · 올수리 (기준 시세 = 33평 최근 실거래와 호가 평균의 평균, 1층 −8~−12% · 올수리 +4% 반영)
+  const HOME_ADJ = { label: "1층 · 올수리", low: 0.92, mid: 0.94, high: 0.96 };
+  function homeEstimate() {
+    const t = latest(homeTrades().filter(is33)), l = latest(homeLists().filter(x => x.avg));
+    const parts = [t && t.price, l && l.avg].filter(Boolean); if (!parts.length) return null;
+    const base = parts.reduce((a, b) => a + b, 0) / parts.length, r = v => Math.round(base * v / 100) * 100;
+    return { base: Math.round(base), low: r(HOME_ADJ.low), mid: r(HOME_ADJ.mid), high: r(HOME_ADJ.high), t, l };
+  }
   function homeValue() {
+    if (S.basis === "est") { const e = homeEstimate(); if (e) return { v: e.mid, how: `우리집 예상 매도가 ${won(e.mid)} (${HOME_ADJ.label} · 범위 ${won(e.low)} ~ ${won(e.high)})` }; }
     if (S.basis === "list") { const l = latest(homeLists().filter(l => l.avg)); if (l) return { v: l.avg, how: `33평 호가 평균 ${won(l.avg)} (${fd(l.date)})` }; }
     if (S.basis === "min") { const l = latest(homeLists().filter(l => l.min)); if (l) return { v: l.min, how: `33평 매물 최저가 ${won(l.min)} (${fd(l.date)})` }; }
     const t = latest(homeTrades().filter(is33)); return t ? { v: t.price, how: `33평 최근 실거래 ${won(t.price)} (${fd(t.date)})` } : null;
@@ -577,7 +588,7 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     const tr = latest(S.trades.filter(t => t.complex === tg.id));
     const ls = latest(S.listings.filter(l => l.complex === tg.id && (l.pyAvg || l.avg)));
     const lv = ls ? (ls.pyAvg || ls.avg) : null;
-    if (S.basis === "list" && lv) return { v: lv, how: "호가 평균 " + fd(ls.date) };
+    if ((S.basis === "list" || S.basis === "est") && lv) return { v: lv, how: "호가 평균 " + fd(ls.date) };
     if (S.basis === "min") { const lm = latest(S.listings.filter(l => l.complex === tg.id && l.min)); if (lm) return { v: lm.min, how: "매물 최저가 " + fd(lm.date) }; }
     if (tr) return { v: tr.price, how: "실거래 " + fd(tr.date) + (/직거래/.test(tr.source || "") ? " · 직거래" : "") };
     if (lv) return { v: lv, how: "호가 평균 " + fd(ls.date) };
@@ -597,11 +608,12 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
         $("#hLoanSub").textContent = `대출 ${won(M.amount / 10000).replace(/억 ([\d,]+)$/, "억 $1만")} 중 ${(paid / M.amount * 100).toFixed(1)}% 상환` + (last ? ` · 실거래가 대비 ${(rem / 10000 / last.price * 100).toFixed(0)}%` : "") + (M.lastYm ? ` · ${(+M.lastYm.slice(2, 4))}년 ${+M.lastYm.slice(5, 7)}월 납입까지` : "");
       } else box.hidden = true; }
     if (t33.length > 1) { const d = last.price - t33[0].price; $("#kYtd").innerHTML = `<span class="${d >= 0 ? "up" : "down"}">${esc(sgn(d))}</span>`; $("#kYtdSub").textContent = `${won(t33[0].price)} → ${won(last.price)} (${(d / t33[0].price * 100).toFixed(1)}%)`; }
+    { const e = homeEstimate(); $("#kEst").textContent = e ? won(e.mid) : "–"; $("#kEstSub").textContent = e ? `${HOME_ADJ.label} · ${won(e.low)} ~ ${won(e.high)}` : ""; }
     const l = latest(homeLists().filter(x => x.avg));
     $("#kAsk").textContent = l ? won(l.avg) : "–";
     $("#kAskSub").textContent = l ? `${l.pyCount ?? "–"}건 · ${fd(l.date)}${last ? " · 실거래보다 " + sgn(l.avg - last.price) : ""}` : "기록 대기";
     const gs = gapList();
-    if (gs.length) { const m = gs.reduce((a, b) => Math.abs(a.gap) < Math.abs(b.gap) ? a : b); $("#kGap").textContent = sgn(m.gap); $("#kGapSub").textContent = m.name + " · " + (S.basis === "list" ? "호가 기준" : S.basis === "min" ? "최저가 기준" : "실거래 기준"); }
+    if (gs.length) { const m = gs.reduce((a, b) => Math.abs(a.gap) < Math.abs(b.gap) ? a : b); $("#kGap").textContent = sgn(m.gap); $("#kGapSub").textContent = m.name + " · " + (S.basis === "est" ? "우리집 예상가 기준" : S.basis === "list" ? "호가 기준" : S.basis === "min" ? "최저가 기준" : "실거래 기준"); }
     else { $("#kGap").textContent = "–"; $("#kGapSub").textContent = "관심 단지 데이터 대기"; }
   }
   function renderTrades() {
@@ -650,9 +662,9 @@ footer{border-top:1px solid var(--line);padding-block:28px 48px;color:var(--fain
     const M = S.asset && S.asset.mortgage, rem = M && M.amount ? Math.round((M.amount - (M.months || []).reduce((t, m) => t + (m.principal || 0), 0) - (M.prepaid || 0)) / 10000) : null;
     $("#gapRows").innerHTML = gs.sort((a, b) => b.gap - a.gap).map(g => `<div class="grow"><div><div class="n">${esc(g.name)} ${esc(g.py)}</div><div class="h num">${won(g.v)} · ${esc(g.how)}</div></div>
       <div class="bar"><span style="width:${(Math.abs(g.gap) / mx * 100).toFixed(1)}%;${g.gap < 0 ? "background:var(--down)" : ""}"></span></div><div class="amt num ${g.gap >= 0 ? "up" : "down"}">${sgn(g.gap)}</div>
-      ${rem != null ? `<div class="need"><span>필요 대출</span><b class="num">${won(Math.max(0, rem + g.gap))}</b><span class="nf num">잔여 대출 ${won(rem)} ${g.gap >= 0 ? "+" : "−"} 차이 ${won(Math.abs(g.gap))}</span></div>` : ""}</div>`).join("");
+      ${rem != null ? `<div class="need"><span>필요 대출</span><b class="num">${won(Math.max(0, rem + g.gap))}</b><span class="nf num">잔여 대출 ${won(rem)} ${g.gap >= 0 ? "+" : "−"} 차이 ${won(Math.abs(g.gap))} · 지금보다 ${g.gap >= 0 ? "추가 " + won(g.gap) : won(-g.gap) + " 줄어듦"}</span></div>` : ""}</div>`).join("");
     $("#needNote").hidden = rem == null;
-    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이 (위에서 고른 기준). 취득세·중개수수료·이사비와 보유 현금은 빼고 계산한 단순 합이에요. 정확한 한도·월 상환액은 아래 자금 조달 계산에서 확인하세요.`;
+    if (rem != null) $("#needNote").textContent = `필요 대출 = 현재 주담대 잔여 ${won(rem)} + 우리집과의 금액 차이 (위에서 고른 기준). "지금보다 추가"는 현재 대출에서 더 늘어나는 금액이에요. 우리집 예상가는 1층·올수리를 반영해 기준 시세(33평 최근 실거래와 호가 평균의 평균)의 94%로 잡았어요(범위 92~96%). 취득세·중개수수료·이사비와 보유 현금은 빼고 계산한 단순 합이에요. 정확한 한도·월 상환액은 아래 자금 조달 계산에서 확인하세요.`;
   }
 
   // ---- finance ----
